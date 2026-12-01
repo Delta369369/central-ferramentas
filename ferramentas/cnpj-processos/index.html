@@ -30,7 +30,12 @@
 </details></div>
 <form id="queryForm"><label id="queryLabel" for="query">CNPJ</label><div class="form-row"><input id="query" required autocomplete="off" placeholder="00.000.000/0001-91"><button class="submit" id="submit" type="submit">Consultar API</button></div></form>
 <div id="status" class="status" role="status" aria-live="polite"></div><div id="results" class="results"></div>
-<div id="graphSection" class="hidden"><div class="graph-head"><div><h2>Grafo de vínculos</h2><p>Arraste as entidades para reorganizar. Redimensione o quadro pelo canto inferior direito.</p></div><div class="actions"><button id="arrange" class="action" type="button">Organizar</button><button id="exportJson" class="action" type="button">Exportar JSON</button><button id="exportSvg" class="action" type="button">Exportar SVG</button></div></div><div class="graph-frame" id="graphFrame"></div></div>
+<div id="graphSection" class="hidden"><div class="graph-head"><div><h2>Grafo de vínculos</h2><p>Arraste as entidades para reorganizar. Redimensione o quadro pelo canto inferior direito.</p></div><div class="actions"><button id="arrange" class="action" type="button">Organizar</button><button id="exportJson" class="action" type="button">Exportar JSON</button><button id="exportSvg" class="action" type="button">Exportar SVG</button></div></div><form id="addCompany" class="actions" style="margin-bottom:12px">
+<label for="extraCnpj">CNPJ de outra empresa</label>
+<input id="extraCnpj" required placeholder="00.000.000/0001-91" style="width:min(100%,260px)">
+<select id="extraSource" aria-label="Fonte da empresa adicional"></select>
+<button id="addCompanyButton" class="action" type="submit">Adicionar ao grafo</button>
+</form><div id="graphStatus" class="status" role="status" aria-live="polite"></div><div class="graph-frame" id="graphFrame"></div></div>
 </section></div></main>
 <script>
 (function(){
@@ -50,7 +55,7 @@ function digits(value,length,label){var d=String(value).replace(/\D/g,"");if(d.l
 function esc(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function setStatus(message,kind){$("status").textContent=message;$("status").className="status"+(kind?" "+kind:"")}
 function renderRoutes(){ $("publicSources").hidden=selected!==0; $("routeList").innerHTML=routes.map(function(r,i){return '<button type="button" class="'+(i===selected?"active":"")+'" data-route="'+i+'">'+esc(r.title)+'</button>'}).join("");$("heading").textContent=routes[selected].title;$("description").textContent=routes[selected].description;$("queryLabel").textContent=routes[selected].label;$("query").placeholder=routes[selected].placeholder;$("query").value=""}
-$("routeList").addEventListener("click",function(e){var b=e.target.closest("[data-route]");if(!b||$("submit").disabled)return;selected=Number(b.dataset.route);renderRoutes();$("results").innerHTML="";$("graphSection").classList.add("hidden");lastData=null;setStatus("")});
+$("routeList").addEventListener("click",function(e){var b=e.target.closest("[data-route]");if(!b||$("submit").disabled||$("addCompanyButton").disabled)return;selected=Number(b.dataset.route);renderRoutes();$("results").innerHTML="";$("graphSection").classList.add("hidden");lastData=null;setStatus("")});
 var sources={
  brasil:{name:"BrasilAPI",url:"https://brasilapi.com.br/api/cnpj/v1/{cnpj}"},
  tega:{name:"Tega",url:"https://cnpj.api.tegasistemas.com.br/api/v1/cnpj/{cnpj}"},
@@ -87,14 +92,14 @@ $("saveCustom").onclick=function(){
 function proxyOrigin(value){try{var u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&u.pathname==="/"&&!u.search&&!u.hash?u.origin:""}catch{return ""}}
 var savedProxy="";try{savedProxy=sessionStorage.getItem("delta-juridico-proxy")||""}catch{}$("proxyUrl").value=proxyOrigin(savedProxy);
 $("saveProxy").addEventListener("click",function(){var v=$("proxyUrl").value.trim().replace(/\/+$/,"");if(v&&!proxyOrigin(v)){setStatus("Informe somente a origem HTTPS do servidor, sem caminho adicional.","error");return}try{sessionStorage.setItem("delta-juridico-proxy",v)}catch{}$("proxyUrl").value=v;setStatus(v?"Endereço do servidor salvo nesta sessão.":"Endereço removido.","ok")});
-$("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!proxyOrigin(base)){setStatus("Esta consulta exige o endereço do servidor autorizado do Jurídico Online. Para usar a Tega ou a BrasilAPI, selecione Consultar CNPJ e escolha a fonte.","error");$("proxyUrl").closest("details").open=true;$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var source=sources[$("source").value];var path;try{path=publicQuery?validateTemplate(source.url).replace("{cnpj}",digits(query,14,"CNPJ")):base+routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
+$("queryForm").addEventListener("submit",async function(e){e.preventDefault();if($("addCompanyButton").disabled)return;var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!proxyOrigin(base)){setStatus("Esta consulta exige o endereço do servidor autorizado do Jurídico Online. Para usar a Tega ou a BrasilAPI, selecione Consultar CNPJ e escolha a fonte.","error");$("proxyUrl").closest("details").open=true;$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var source=sources[$("source").value];var path;try{path=publicQuery?validateTemplate(source.url).replace("{cnpj}",digits(query,14,"CNPJ")):base+routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
 $("submit").disabled=true;$("submit").textContent="Consultando…";$("results").innerHTML="";$("graphSection").classList.add("hidden");setStatus("Consultando a API…");
 try{var response=await fetch(path,{method:"GET",headers:{Accept:"application/json"},credentials:publicQuery?"omit":"include",signal:AbortSignal.timeout(20000),redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
 if(response.status===404&&publicQuery)throw new Error("CNPJ não encontrado na fonte selecionada.");if(response.status===429&&publicQuery)throw new Error("Limite de consultas atingido. Aguarde e tente novamente.");if(!response.ok){var message=data&&((data.error&&String(data.error))||data.message||data.detail);throw new Error((message||"Falha na consulta")+" (HTTP "+response.status+").")}
 if(publicQuery&&data&&data.status==="ERROR")throw new Error(data.message||"A fonte não retornou o cadastro.");lastData=data;renderData(data);setStatus(publicQuery?"Consulta concluída. Fonte: "+source.name+".":"Consulta concluída. Cota restante informada pela API: "+(response.headers.get("X-RateLimit-Remaining")||"não informada")+".","ok")
 }catch(err){setStatus(err.message||"Não foi possível conectar ao servidor seguro.", "error")}finally{$("submit").disabled=false;$("submit").textContent="Consultar API"}});
 function scalarFields(obj){var found=[];var preferred=["cnpj","razao_social","nome_fantasia","situacao","capital_social","ultima_atualizacao","cnae","cpf_socio","nome","nome_socio","municipio","uf","risco","resumo_risco"];function visit(o,d){if(d>4||!o||typeof o!=="object")return;if(Array.isArray(o)){o.slice(0,5).forEach(function(x){visit(x,d+1)});return}preferred.forEach(function(k){if(o[k]!=null&&typeof o[k]!=="object"&&found.length<16&&!found.some(function(x){return x.k===k&&x.v===String(o[k])}))found.push({k:k,v:String(o[k])})});Object.keys(o).forEach(function(k){if(o[k]&&typeof o[k]==="object")visit(o[k],d+1)})}visit(obj,0);return found}
-function renderData(data){var fields=scalarFields(data);$("results").innerHTML='<div class="summary">'+(fields.length?fields.map(function(x){return '<div class="metric"><span>'+esc(x.k.replace(/_/g," "))+'</span><strong>'+esc(x.v)+'</strong></div>'}).join(""):'<div class="muted">A API retornou dados. Abra o JSON para examinar o conteúdo completo.</div>')+'</div><details class="raw"><summary>Resposta integral recebida da fonte</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
+function renderData(data){$("extraSource").innerHTML=$("source").innerHTML;$("extraSource").value=$("source").value;$("graphStatus").textContent="";addedCompanies=[];var fields=scalarFields(data);$("results").innerHTML='<div class="summary">'+(fields.length?fields.map(function(x){return '<div class="metric"><span>'+esc(x.k.replace(/_/g," "))+'</span><strong>'+esc(x.v)+'</strong></div>'}).join(""):'<div class="muted">A API retornou dados. Abra o JSON para examinar o conteúdo completo.</div>')+'</div><details class="raw"><summary>Resposta integral recebida da fonte</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
 graphData=extractGraph(data);if(graphData.nodes.length){$("graphSection").classList.remove("hidden");drawGraph()}else{$("graphSection").classList.add("hidden")}}
 function get(obj,keys){for(var i=0;i<keys.length;i++){var v=obj&&obj[keys[i]];if(v!=null&&v!=="")return v}return ""}
 function extractGraph(data){var nodes=[],edges=[],seen={};function add(kind,name,detail,key){if(!name)return null;var id=key||kind+":"+String(name).toLowerCase();if(!seen[id]){seen[id]=true;nodes.push({id:id,kind:kind,name:String(name),detail:String(detail||""),x:kind==="company"?700:200,y:120+nodes.filter(function(n){return n.kind===kind}).length*125})}return id}
@@ -105,13 +110,51 @@ else if(name&&(/socio|pessoa|cpf|administrador|qsa/i.test(key||"")||cpf)){id=add
 if(parent&&id&&parent!==id&&!edges.some(function(e){return e.a===parent&&e.b===id&&e.label===rel}))edges.push({a:parent,b:id,label:rel||"Relacionado"});
 var next=id||parent;Object.keys(v).forEach(function(k){var val=v[k];if(!val||typeof val!=="object")return;var l=/socio|administrador|qsa/i.test(k)?"Sócio / administrador":/filial|estabelecimento/i.test(k)?"Filial":/empresa|participa|vincul/i.test(k)?"Participação / vínculo":rel;walk(val,next,l,depth+1,k)})}
 walk(data,null,"",0,"root");return {nodes:nodes,edges:edges}}
-function drawGraph(){var W=Math.max(900,Math.ceil(Math.max.apply(null,graphData.nodes.map(function(n){return n.x}))+250)),H=Math.max(500,Math.ceil(graphData.nodes.length*125+80));var html='<svg id="network" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Grafo construído com dados retornados pela API"><g id="links">';graphData.edges.forEach(function(e){var a=graphData.nodes.find(function(n){return n.id===e.a}),b=graphData.nodes.find(function(n){return n.id===e.b});if(a&&b)html+='<path class="link" d="M '+(a.x+150)+' '+a.y+' C '+((a.x+b.x)/2)+' '+a.y+', '+((a.x+b.x)/2)+' '+b.y+', '+(b.x-150)+' '+b.y+'"/>'});html+='</g><g id="entities">';graphData.nodes.forEach(function(n){var cls=n.kind==="company"?"company":n.kind==="person"?"person":"other";html+='<g class="entity '+cls+'" data-node="'+esc(n.id)+'" transform="translate('+n.x+' '+n.y+')"><rect x="-150" y="-37" width="300" height="74" rx="12"/><text y="-3" font-weight="700">'+esc(n.name.length>34?n.name.slice(0,32)+"…":n.name)+'</text><text class="sub" y="19">'+esc(n.detail)+'</text></g>'});html+='</g></svg>'; $("graphFrame").innerHTML=html}
+var addedCompanies=[];
+$("addCompany").addEventListener("submit",async function(event){
+ event.preventDefault();
+ if($("submit").disabled)return;
+ const button=$("addCompanyButton"), status=$("graphStatus");
+ button.disabled=true;
+ try{
+  const cnpj=digits($("extraCnpj").value,14,"CNPJ");
+  if(graphData.nodes.some(node=>node.id==="cnpj:"+cnpj)){
+   status.textContent="Esta empresa já está no grafo.";
+   return;
+  }
+  const source=sources[$("extraSource").value];
+  status.textContent="Consultando "+source.name+"…";
+  const url=validateTemplate(source.url).replace("{cnpj}",cnpj);
+  const response=await fetch(url,{credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(typeof data?.detail==="string"?data.detail:"Consulta indisponível (HTTP "+response.status+").");
+  if(!data||data.status==="ERROR")throw new Error(data?.message||"A fonte não retornou o cadastro.");
+  const extra=extractGraph(data);
+  if(!extra.nodes.some(node=>node.id==="cnpj:"+cnpj))throw new Error("A resposta não identifica a empresa consultada. Confira a fonte.");
+  const known=new Set(graphData.nodes.map(node=>node.id));
+  const offset=Math.max(0,...graphData.nodes.map(node=>node.y))+110;
+  const scoped=id=>id.startsWith("person:")?cnpj+"/"+id:id;
+  for(const node of extra.nodes){
+   const id=scoped(node.id);
+   if(!known.has(id)){graphData.nodes.push({...node,id,y:node.y+offset});known.add(id)}
+  }
+  for(const edge of extra.edges){
+   const a=scoped(edge.a), b=scoped(edge.b);
+   if(!graphData.edges.some(existing=>existing.a===a&&existing.b===b&&existing.label===edge.label))graphData.edges.push({...edge,a,b});
+  }
+  addedCompanies.push({fonte:source.name,empresa:data});
+  drawGraph();
+  $("extraCnpj").value="";
+  status.textContent="Empresa adicionada. "+graphData.nodes.filter(node=>node.kind==="company").length+" empresas no grafo.";
+ }catch(error){status.textContent=error.message}finally{button.disabled=false}
+});
+function drawGraph(){var W=Math.max(900,Math.ceil(Math.max.apply(null,graphData.nodes.map(function(n){return n.x}))+250)),H=Math.max(500,Math.ceil(Math.max(...graphData.nodes.map(function(n){return n.y}))+100));var html='<svg id="network" viewBox="0 0 '+W+' '+H+'" role="img" style="min-height:'+H+'px" aria-label="Grafo construído com dados retornados pela API"><g id="links">';graphData.edges.forEach(function(e){var a=graphData.nodes.find(function(n){return n.id===e.a}),b=graphData.nodes.find(function(n){return n.id===e.b});if(a&&b)html+='<path class="link" d="M '+(a.x+150)+' '+a.y+' C '+((a.x+b.x)/2)+' '+a.y+', '+((a.x+b.x)/2)+' '+b.y+', '+(b.x-150)+' '+b.y+'"/>'});html+='</g><g id="entities">';graphData.nodes.forEach(function(n){var cls=n.kind==="company"?"company":n.kind==="person"?"person":"other";html+='<g class="entity '+cls+'" data-node="'+esc(n.id)+'" transform="translate('+n.x+' '+n.y+')"><rect x="-150" y="-37" width="300" height="74" rx="12"/><text y="-3" font-weight="700">'+esc(n.name.length>34?n.name.slice(0,32)+"…":n.name)+'</text><text class="sub" y="19">'+esc(n.detail)+'</text></g>'});html+='</g></svg>'; $("graphFrame").innerHTML=html}
 $("graphFrame").addEventListener("pointerdown",function(e){var g=e.target.closest("[data-node]");if(!g)return;var svg=g.ownerSVGElement,p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;p=p.matrixTransform(svg.getScreenCTM().inverse());var n=graphData.nodes.find(function(x){return x.id===g.dataset.node});drag={id:n.id,dx:n.x-p.x,dy:n.y-p.y};svg.setPointerCapture(e.pointerId);e.preventDefault()});
 $("graphFrame").addEventListener("pointermove",function(e){if(!drag)return;var svg=$("network");if(!svg)return;var p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;p=p.matrixTransform(svg.getScreenCTM().inverse());var n=graphData.nodes.find(function(x){return x.id===drag.id});n.x=p.x+drag.dx;n.y=Math.max(45,p.y+drag.dy);drawGraph()});
 $("graphFrame").addEventListener("pointerup",function(){drag=null});$("graphFrame").addEventListener("pointercancel",function(){drag=null});
 $("arrange").addEventListener("click",function(){var a=graphData.nodes.filter(function(n){return n.kind==="person"}),b=graphData.nodes.filter(function(n){return n.kind==="company"});a.forEach(function(n,i){n.x=200;n.y=100+i*125});b.forEach(function(n,i){n.x=700;n.y=100+i*125});drawGraph()});
 function download(name,text,type){var u=URL.createObjectURL(new Blob([text],{type:type})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(u)},1000)}
-$("exportJson").addEventListener("click",function(){if(lastData)download("consulta-juridico-online.json",JSON.stringify(lastData,null,2),"application/json")});
+$("exportJson").addEventListener("click",function(){if(lastData)download("consulta-juridico-online.json",JSON.stringify(addedCompanies.length?{consulta_inicial:lastData,empresas_adicionadas:addedCompanies}:lastData,null,2),"application/json")});
 $("exportSvg").addEventListener("click",function(){var svg=$("network");if(!svg)return;var copy=svg.cloneNode(true);copy.setAttribute("xmlns","http://www.w3.org/2000/svg");download("grafo-vinculos.svg",new XMLSerializer().serializeToString(copy),"image/svg+xml")});
 renderRoutes();
 })();
