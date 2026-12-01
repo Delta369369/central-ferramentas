@@ -1,16 +1,21 @@
 # Proxy seguro da API Jurídico Online
 
-Este Worker mantém a chave da API no servidor. A página estática do GitHub Pages chama este Worker; nunca coloque a chave em HTML, JavaScript público ou arquivos do repositório.
+A página estática usa este Worker como proxy. O Worker guarda a chave da API e exige Cloudflare Access antes de aceitar consultas. Não coloque a chave em HTML, JavaScript público ou arquivos do repositório.
 
-## Configuração
+## Implantação
 
-1. Instale Node.js e Wrangler, ou crie um Worker no painel Cloudflare e envie `src/index.js`.
-2. Faça login no Wrangler com `npx wrangler login`.
-3. Configure o segredo sem incluí-lo em comandos salvos no repositório: `npx wrangler secret put JURIDICO_API_KEY`. Cole a chave completa quando o Wrangler solicitar.
-4. Publique com `npx wrangler deploy`.
-5. Copie a origem HTTPS gerada, como `https://delta-juridico-online-proxy.<subdominio>.workers.dev`, e informe-a no campo “Endereço do servidor intermediário seguro” da página.
+1. Crie um Worker no Cloudflare usando `src/index.js` e `wrangler.toml`.
+2. No Cloudflare Zero Trust, crie uma aplicação Access para o endereço do Worker (por exemplo, `delta-juridico-online-proxy.<subdominio>.workers.dev`) e uma política que permita somente sua conta.
+3. Anote o domínio da equipe Cloudflare (ex.: `minha-equipe.cloudflareaccess.com`) e o Audience Tag da aplicação Access.
+4. No diretório `api-worker`, execute `npx wrangler login`.
+5. Configure os segredos, sem colocar os valores no repositório:
+   - `npx wrangler secret put JURIDICO_API_KEY` — cole a chave API completa quando solicitada.
+   - `npx wrangler secret put CF_ACCESS_TEAM_DOMAIN` — informe o domínio da equipe Cloudflare.
+   - `npx wrangler secret put CF_ACCESS_AUD` — informe o Audience Tag da aplicação Access.
+6. Publique com `npx wrangler deploy`.
+7. Abra a página CNPJ + Vínculos na Central, informe a origem HTTPS do Worker e use a mesma conta autorizada no Cloudflare Access.
 
-O Worker só aceita GET para as seis rotas documentadas, restringe a origem ao GitHub Pages da Central, não repassa a chave ao navegador e não armazena respostas.
+O Worker restringe a origem da Central, valida o JWT do Access, limita as rotas aos seis endpoints documentados, encaminha os cabeçalhos de cota e não armazena respostas. O CORS é uma proteção complementar; a autenticação Access é o controle que restringe o uso do proxy.
 
 ## Rotas cobertas
 
