@@ -11,13 +11,23 @@
 </style>
 </head>
 <body>
-<header class="top"><div class="brand">DELTA <span style="color:#b494ff">/</span> CNPJ + VÍNCULOS<small>Consultas cadastrais e análise de relações empresariais</small></div><span class="tag">Consulta pública disponível</span></header>
+<header class="top"><div class="brand">DELTA <span style="color:#b494ff">/</span> CNPJ + VÍNCULOS<small>Consultas cadastrais e análise de relações empresariais</small></div><span class="tag">Consulta pública por CNPJ</span></header>
 <main>
-<div class="notice">Consulte um CNPJ pela BrasilAPI sem chave. As opções do Jurídico Online usam o servidor configurado em Conexão avançada.</div>
+<div class="notice">A BrasilAPI já vem configurada. Você pode trocar a fonte da consulta por CNPJ. As opções do Jurídico Online usam o servidor configurado em Conexão avançada.</div>
 <div class="grid">
 <aside class="panel routes"><h2>Tipo de consulta</h2><p>Selecione uma rota documentada pela API.</p><div id="routeList"></div><div class="process-note">A documentação pública da API não apresenta rota de consulta processual. Esta página não inventa resultados de processos.</div></aside>
 <section class="panel content"><h1 id="heading">Consulta por CNPJ</h1><div id="description" class="muted"></div>
 <details><summary>Conexão avançada · Jurídico Online</summary><label for="proxyUrl">Endereço do servidor intermediário seguro</label><div class="api-config"><input id="proxyUrl" type="url" placeholder="https://seu-worker.workers.dev" autocomplete="url"><button id="saveProxy" type="button">Salvar endereço</button></div></details>
+<div id="publicSources">
+<label for="source">Fonte da consulta por CNPJ</label>
+<select id="source" style="max-width:100%;padding:8px"><option value="brasil">BrasilAPI (padrão)</option><option value="receita">ReceitaWS</option><option value="custom">Outra API</option></select>
+<details id="customSource"><summary>Configurar outra API</summary>
+<label for="customUrl">Endereço HTTPS da consulta</label>
+<input id="customUrl" type="text" autocomplete="off" placeholder="https://api.exemplo.com/cnpj/{cnpj}">
+<p class="muted">Use {cnpj} no endereço. A API deve aceitar GET do navegador sem chave e devolver JSON. O grafo usa os campos societários reconhecidos.</p>
+<button id="saveCustom" type="button" class="action">Salvar e usar esta API</button>
+<button id="resetSource" type="button" class="action">Voltar à BrasilAPI</button>
+</details></div>
 <form id="queryForm"><label id="queryLabel" for="query">CNPJ</label><div class="form-row"><input id="query" required autocomplete="off" placeholder="00.000.000/0001-91"><button class="submit" id="submit" type="submit">Consultar API</button></div></form>
 <div id="status" class="status" role="status" aria-live="polite"></div><div id="results" class="results"></div>
 <div id="graphSection" class="hidden"><div class="graph-head"><div><h2>Grafo de vínculos</h2><p>Arraste as entidades para reorganizar. Redimensione o quadro pelo canto inferior direito.</p></div><div class="actions"><button id="arrange" class="action" type="button">Organizar</button><button id="exportJson" class="action" type="button">Exportar JSON</button><button id="exportSvg" class="action" type="button">Exportar SVG</button></div></div><div class="graph-frame" id="graphFrame"></div></div>
@@ -26,7 +36,7 @@
 (function(){
 "use strict";
 var routes=[
- {title:"CNPJ (BrasilAPI)",description:"Consulta pública por CNPJ. Quando houver quadro societário, os vínculos aparecem no grafo.",label:"CNPJ",placeholder:"00.000.000/0001-91",path:function(q){return "/api/cnpj/v1/"+digits(q,14,"CNPJ")}},
+ {title:"Consultar CNPJ",description:"Consulta pública por CNPJ. Quando houver quadro societário, os vínculos aparecem no grafo.",label:"CNPJ",placeholder:"00.000.000/0001-91",path:function(q){return "/api/cnpj/v1/"+digits(q,14,"CNPJ")}},
  {title:"Empresa por CNPJ (Jurídico Online)",description:"Cadastro empresarial, situação, endereço, atividade e quadro societário.",label:"CNPJ",placeholder:"00.000.000/0001-91",path:function(q){return "/api/v1/empresa/"+digits(q,14,"CNPJ")}},
  {title:"Busca textual",description:"Busca razão social, nome fantasia ou termo disponível no índice.",label:"Nome ou termo",placeholder:"Nome empresarial ou termo",path:function(q){return "/api/v1/busca?q="+encodeURIComponent(q.trim())}},
  {title:"Sócio por nome",description:"Pesquisa sociedades pelo nome completo ou parcial.",label:"Nome do sócio",placeholder:"Nome completo ou parcial",path:function(q){return "/api/v1/socio/"+encodeURIComponent(q.trim())}},
@@ -39,23 +49,55 @@ var $=function(id){return document.getElementById(id)};
 function digits(value,length,label){var d=String(value).replace(/\D/g,"");if(d.length!==length)throw new Error(label+" deve conter "+length+" dígitos.");return d}
 function esc(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function setStatus(message,kind){$("status").textContent=message;$("status").className="status"+(kind?" "+kind:"")}
-function renderRoutes(){ $("routeList").innerHTML=routes.map(function(r,i){return '<button type="button" class="'+(i===selected?"active":"")+'" data-route="'+i+'">'+esc(r.title)+'</button>'}).join("");$("heading").textContent=routes[selected].title;$("description").textContent=routes[selected].description;$("queryLabel").textContent=routes[selected].label;$("query").placeholder=routes[selected].placeholder;$("query").value=""}
+function renderRoutes(){ $("publicSources").hidden=selected!==0; $("routeList").innerHTML=routes.map(function(r,i){return '<button type="button" class="'+(i===selected?"active":"")+'" data-route="'+i+'">'+esc(r.title)+'</button>'}).join("");$("heading").textContent=routes[selected].title;$("description").textContent=routes[selected].description;$("queryLabel").textContent=routes[selected].label;$("query").placeholder=routes[selected].placeholder;$("query").value=""}
 $("routeList").addEventListener("click",function(e){var b=e.target.closest("[data-route]");if(!b||$("submit").disabled)return;selected=Number(b.dataset.route);renderRoutes();$("results").innerHTML="";$("graphSection").classList.add("hidden");lastData=null;setStatus("")});
+var sources={
+ brasil:{name:"BrasilAPI",url:"https://brasilapi.com.br/api/cnpj/v1/{cnpj}"},
+ receita:{name:"ReceitaWS",url:"https://receitaws.com.br/v1/cnpj/{cnpj}"},
+ custom:{name:"API personalizada",url:""}
+};
+try{
+ sources.custom.url=localStorage.getItem("delta-cnpj-custom-url")||"";
+ var savedSource=localStorage.getItem("delta-cnpj-source");
+ if(Object.hasOwn(sources,savedSource))$("source").value=savedSource;
+}catch{}
+$("customUrl").value=sources.custom.url;
+$("customSource").open=$("source").value==="custom";
+function chooseSource(value){
+ $("source").value=value;
+ $("customSource").open=value==="custom";
+ try{localStorage.setItem("delta-cnpj-source",value)}catch{}
+}
+$("source").onchange=function(){chooseSource(this.value)};
+$("resetSource").onclick=function(){chooseSource("brasil");setStatus("BrasilAPI selecionada.","ok")};
+function validateTemplate(value){
+ var url=new URL(value.replace("{cnpj}","00000000000191"));
+ if(value.split("{cnpj}").length!==2||url.protocol!=="https:"||url.username||url.password||url.hash||!value.slice(value.indexOf("://")+3).match(/^[^/]+\/.*\{cnpj\}/))throw new Error("Informe um endereço HTTPS com {cnpj} no caminho ou nos parâmetros.");
+ return value;
+}
+$("saveCustom").onclick=function(){
+ try{
+  sources.custom.url=validateTemplate($("customUrl").value.trim());
+  try{localStorage.setItem("delta-cnpj-custom-url",sources.custom.url)}catch{}
+  chooseSource("custom");
+  setStatus("API personalizada selecionada.","ok");
+ }catch(e){setStatus(e.message,"error")}
+};
 var savedProxy="";try{savedProxy=sessionStorage.getItem("delta-juridico-proxy")||""}catch{}$("proxyUrl").value=savedProxy;
 $("saveProxy").addEventListener("click",function(){var v=$("proxyUrl").value.trim().replace(/\/+$/,"");if(v&&!/^https:\/\/[^/]+$/i.test(v)){setStatus("Informe somente a origem HTTPS do servidor, sem caminho adicional.","error");return}try{sessionStorage.setItem("delta-juridico-proxy",v)}catch{}$("proxyUrl").value=v;setStatus(v?"Endereço do servidor salvo nesta sessão.":"Endereço removido.","ok")});
-$("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!base){setStatus("Configure o endereço do servidor intermediário seguro antes de consultar.","error");$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var path;try{path=routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
+$("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!base){setStatus("Configure o endereço do servidor intermediário seguro antes de consultar.","error");$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var source=sources[$("source").value];var path;try{path=publicQuery?validateTemplate(source.url).replace("{cnpj}",digits(query,14,"CNPJ")):base+routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
 $("submit").disabled=true;$("submit").textContent="Consultando…";$("results").innerHTML="";$("graphSection").classList.add("hidden");setStatus("Consultando a API…");
-try{var response=await fetch((publicQuery?"https://brasilapi.com.br":base)+path,{method:"GET",headers:{Accept:"application/json"},credentials:publicQuery?"omit":"include",signal:AbortSignal.timeout(20000),redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
-if(response.status===404&&publicQuery)throw new Error("CNPJ não encontrado na BrasilAPI.");if(response.status===429&&publicQuery)throw new Error("Limite de consultas atingido. Aguarde e tente novamente.");if(!response.ok){var message=data&&((data.error&&String(data.error))||data.message||data.detail);throw new Error((message||"Falha na consulta")+" (HTTP "+response.status+").")}
-lastData=data;renderData(data);setStatus(publicQuery?"Consulta concluída. Fonte: BrasilAPI.":"Consulta concluída. Cota restante informada pela API: "+(response.headers.get("X-RateLimit-Remaining")||"não informada")+".","ok")
+try{var response=await fetch(path,{method:"GET",headers:{Accept:"application/json"},credentials:publicQuery?"omit":"include",signal:AbortSignal.timeout(20000),redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
+if(response.status===404&&publicQuery)throw new Error("CNPJ não encontrado na fonte selecionada.");if(response.status===429&&publicQuery)throw new Error("Limite de consultas atingido. Aguarde e tente novamente.");if(!response.ok){var message=data&&((data.error&&String(data.error))||data.message||data.detail);throw new Error((message||"Falha na consulta")+" (HTTP "+response.status+").")}
+if(publicQuery&&data&&data.status==="ERROR")throw new Error(data.message||"A fonte não retornou o cadastro.");lastData=data;renderData(data);setStatus(publicQuery?"Consulta concluída. Fonte: "+source.name+".":"Consulta concluída. Cota restante informada pela API: "+(response.headers.get("X-RateLimit-Remaining")||"não informada")+".","ok")
 }catch(err){setStatus(err.message||"Não foi possível conectar ao servidor seguro.", "error")}finally{$("submit").disabled=false;$("submit").textContent="Consultar API"}});
-function scalarFields(obj){var found=[];var preferred=["cnpj","razao_social","nome_fantasia","situacao","capital_social","cnae","cpf_socio","nome","nome_socio","municipio","uf","risco","resumo_risco"];function visit(o,d){if(d>4||!o||typeof o!=="object")return;if(Array.isArray(o)){o.slice(0,5).forEach(function(x){visit(x,d+1)});return}preferred.forEach(function(k){if(o[k]!=null&&typeof o[k]!=="object"&&found.length<16&&!found.some(function(x){return x.k===k&&x.v===String(o[k])}))found.push({k:k,v:String(o[k])})});Object.keys(o).forEach(function(k){if(o[k]&&typeof o[k]==="object")visit(o[k],d+1)})}visit(obj,0);return found}
+function scalarFields(obj){var found=[];var preferred=["cnpj","razao_social","nome_fantasia","situacao","capital_social","ultima_atualizacao","cnae","cpf_socio","nome","nome_socio","municipio","uf","risco","resumo_risco"];function visit(o,d){if(d>4||!o||typeof o!=="object")return;if(Array.isArray(o)){o.slice(0,5).forEach(function(x){visit(x,d+1)});return}preferred.forEach(function(k){if(o[k]!=null&&typeof o[k]!=="object"&&found.length<16&&!found.some(function(x){return x.k===k&&x.v===String(o[k])}))found.push({k:k,v:String(o[k])})});Object.keys(o).forEach(function(k){if(o[k]&&typeof o[k]==="object")visit(o[k],d+1)})}visit(obj,0);return found}
 function renderData(data){var fields=scalarFields(data);$("results").innerHTML='<div class="summary">'+(fields.length?fields.map(function(x){return '<div class="metric"><span>'+esc(x.k.replace(/_/g," "))+'</span><strong>'+esc(x.v)+'</strong></div>'}).join(""):'<div class="muted">A API retornou dados. Abra o JSON para examinar o conteúdo completo.</div>')+'</div><details class="raw"><summary>Resposta integral recebida da fonte</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
 graphData=extractGraph(data);if(graphData.nodes.length){$("graphSection").classList.remove("hidden");drawGraph()}else{$("graphSection").classList.add("hidden")}}
 function get(obj,keys){for(var i=0;i<keys.length;i++){var v=obj&&obj[keys[i]];if(v!=null&&v!=="")return v}return ""}
 function extractGraph(data){var nodes=[],edges=[],seen={};function add(kind,name,detail,key){if(!name)return null;var id=key||kind+":"+String(name).toLowerCase();if(!seen[id]){seen[id]=true;nodes.push({id:id,kind:kind,name:String(name),detail:String(detail||""),x:kind==="company"?700:200,y:120+nodes.filter(function(n){return n.kind===kind}).length*125})}return id}
 function walk(v,parent,rel,depth,key){if(depth>7||v==null)return;if(Array.isArray(v)){v.forEach(function(item){walk(item,parent,rel,depth+1,key)});return}if(typeof v!=="object")return;
-var cnpj=get(v,["cnpj","numero_cnpj","cnpj_completo"]),companyName=get(v,["razao_social","nome_empresarial","nome_fantasia","empresa"]);var name=get(v,["nome_socio","nome_completo","nome","socio"]);var cpf=get(v,["cpf_socio","cnpj_cpf_do_socio","cpf","documento"]);var id=null;
+var cnpj=get(v,["cnpj","numero_cnpj","cnpj_completo"]),companyName=get(v,["razao_social","nome_empresarial","nome_fantasia","empresa","nome"]);var name=get(v,["nome_socio","nome_completo","nome","socio"]);var cpf=get(v,["cpf_socio","cnpj_cpf_do_socio","cpf","documento"]);var id=null;
 if(cnpj){id=add("company",companyName||("Empresa "+cnpj),cnpj,"cnpj:"+String(cnpj).replace(/\D/g,""))}
 else if(name&&(/socio|pessoa|cpf|administrador|qsa/i.test(key||"")||cpf)){id=add("person",name,cpf?("CPF "+cpf):"", "person:"+String(name).trim().toLowerCase()+":"+String(cpf||""))}
 if(parent&&id&&parent!==id&&!edges.some(function(e){return e.a===parent&&e.b===id&&e.label===rel}))edges.push({a:parent,b:id,label:rel||"Relacionado"});
