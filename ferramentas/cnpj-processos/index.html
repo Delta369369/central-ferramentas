@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<header class="top"><div class="brand">DELTA <span style="color:#b494ff">/</span> CNPJ + VÍNCULOS<small>Consultas autenticadas e análise de relações empresariais</small></div><span class="tag">API conectada por servidor seguro</span></header>
+<header class="top"><div class="brand">DELTA <span style="color:#b494ff">/</span> CNPJ + VÍNCULOS<small>Consultas autenticadas e análise de relações empresariais</small></div><span class="tag">API autenticada por servidor seguro</span></header>
 <main>
 <div class="notice">Esta página não contém registros de demonstração. Os resultados aparecem somente após uma consulta real à API. A chave fica configurada no servidor intermediário, nunca neste navegador.</div>
 <div class="grid">
@@ -44,7 +44,7 @@ var savedProxy=sessionStorage.getItem("delta-juridico-proxy")||"";$("proxyUrl").
 $("saveProxy").addEventListener("click",function(){var v=$("proxyUrl").value.trim().replace(/\/+$/,"");if(v&&!/^https:\/\/[^/]+$/i.test(v)){setStatus("Informe somente a origem HTTPS do servidor, sem caminho adicional.","error");return}sessionStorage.setItem("delta-juridico-proxy",v);$("proxyUrl").value=v;setStatus(v?"Endereço do servidor salvo nesta sessão.":"Endereço removido.","ok")});
 $("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(!base){setStatus("Configure o endereço do servidor intermediário seguro antes de consultar.","error");$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var path;try{path=routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
 $("submit").disabled=true;$("submit").textContent="Consultando…";$("results").innerHTML="";$("graphSection").classList.add("hidden");setStatus("Consultando a API…");
-try{var response=await fetch(base+path,{method:"GET",headers:{Accept:"application/json"},credentials:"omit",redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
+try{var response=await fetch(base+path,{method:"GET",headers:{Accept:"application/json"},credentials:"include",redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
 if(!response.ok){var message=data&&((data.error&&String(data.error))||data.message||data.detail);throw new Error((message||"Falha na consulta")+" (HTTP "+response.status+").")}
 lastData=data;renderData(data);setStatus("Consulta concluída. Cota restante informada pela API: "+(response.headers.get("X-RateLimit-Remaining")||"não informada")+".","ok")
 }catch(err){setStatus(err.message||"Não foi possível conectar ao servidor seguro.", "error")}finally{$("submit").disabled=false;$("submit").textContent="Consultar API"}});
