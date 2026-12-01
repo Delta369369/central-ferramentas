@@ -20,7 +20,7 @@
 <details><summary>Conexão avançada · Jurídico Online</summary><label for="proxyUrl">Endereço do servidor intermediário seguro</label><div class="api-config"><input id="proxyUrl" type="url" placeholder="https://seu-worker.workers.dev" autocomplete="url"><button id="saveProxy" type="button">Salvar endereço</button></div></details>
 <div id="publicSources">
 <label for="source">Fonte da consulta por CNPJ</label>
-<select id="source" style="max-width:100%;padding:8px"><option value="brasil">BrasilAPI (padrão)</option><option value="receita">ReceitaWS</option><option value="custom">Outra API</option></select>
+<select id="source" style="max-width:100%;padding:8px"><option value="brasil">BrasilAPI (padrão)</option><option value="receita">ReceitaWS</option><option value="tega">Tega (acesso anônimo)</option><option value="custom">Outra API</option></select>
 <details id="customSource"><summary>Configurar outra API</summary>
 <label for="customUrl">Endereço HTTPS da consulta</label>
 <input id="customUrl" type="text" autocomplete="off" placeholder="https://api.exemplo.com/cnpj/{cnpj}">
@@ -53,6 +53,7 @@ function renderRoutes(){ $("publicSources").hidden=selected!==0; $("routeList").
 $("routeList").addEventListener("click",function(e){var b=e.target.closest("[data-route]");if(!b||$("submit").disabled)return;selected=Number(b.dataset.route);renderRoutes();$("results").innerHTML="";$("graphSection").classList.add("hidden");lastData=null;setStatus("")});
 var sources={
  brasil:{name:"BrasilAPI",url:"https://brasilapi.com.br/api/cnpj/v1/{cnpj}"},
+ tega:{name:"Tega",url:"https://cnpj.api.tegasistemas.com.br/api/v1/cnpj/{cnpj}"},
  receita:{name:"ReceitaWS",url:"https://receitaws.com.br/v1/cnpj/{cnpj}"},
  custom:{name:"API personalizada",url:""}
 };
@@ -83,9 +84,10 @@ $("saveCustom").onclick=function(){
   setStatus("API personalizada selecionada.","ok");
  }catch(e){setStatus(e.message,"error")}
 };
-var savedProxy="";try{savedProxy=sessionStorage.getItem("delta-juridico-proxy")||""}catch{}$("proxyUrl").value=savedProxy;
-$("saveProxy").addEventListener("click",function(){var v=$("proxyUrl").value.trim().replace(/\/+$/,"");if(v&&!/^https:\/\/[^/]+$/i.test(v)){setStatus("Informe somente a origem HTTPS do servidor, sem caminho adicional.","error");return}try{sessionStorage.setItem("delta-juridico-proxy",v)}catch{}$("proxyUrl").value=v;setStatus(v?"Endereço do servidor salvo nesta sessão.":"Endereço removido.","ok")});
-$("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!base){setStatus("Configure o endereço do servidor intermediário seguro antes de consultar.","error");$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var source=sources[$("source").value];var path;try{path=publicQuery?validateTemplate(source.url).replace("{cnpj}",digits(query,14,"CNPJ")):base+routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
+function proxyOrigin(value){try{var u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&u.pathname==="/"&&!u.search&&!u.hash?u.origin:""}catch{return ""}}
+var savedProxy="";try{savedProxy=sessionStorage.getItem("delta-juridico-proxy")||""}catch{}$("proxyUrl").value=proxyOrigin(savedProxy);
+$("saveProxy").addEventListener("click",function(){var v=$("proxyUrl").value.trim().replace(/\/+$/,"");if(v&&!proxyOrigin(v)){setStatus("Informe somente a origem HTTPS do servidor, sem caminho adicional.","error");return}try{sessionStorage.setItem("delta-juridico-proxy",v)}catch{}$("proxyUrl").value=v;setStatus(v?"Endereço do servidor salvo nesta sessão.":"Endereço removido.","ok")});
+$("queryForm").addEventListener("submit",async function(e){e.preventDefault();var base=$("proxyUrl").value.trim().replace(/\/+$/,""),query=$("query").value.trim();if(selected!==0&&!proxyOrigin(base)){setStatus("Esta consulta exige o endereço do servidor autorizado do Jurídico Online. Para usar a Tega ou a BrasilAPI, selecione Consultar CNPJ e escolha a fonte.","error");$("proxyUrl").closest("details").open=true;$("proxyUrl").focus();return}if(!query){setStatus("Digite um termo de consulta.","error");return}var publicQuery=selected===0;var source=sources[$("source").value];var path;try{path=publicQuery?validateTemplate(source.url).replace("{cnpj}",digits(query,14,"CNPJ")):base+routes[selected].path(query)}catch(err){setStatus(err.message,"error");return}
 $("submit").disabled=true;$("submit").textContent="Consultando…";$("results").innerHTML="";$("graphSection").classList.add("hidden");setStatus("Consultando a API…");
 try{var response=await fetch(path,{method:"GET",headers:{Accept:"application/json"},credentials:publicQuery?"omit":"include",signal:AbortSignal.timeout(20000),redirect:"error",cache:"no-store"});var text=await response.text(),data;try{data=JSON.parse(text)}catch{throw new Error("O servidor devolveu uma resposta não JSON (HTTP "+response.status+").")}
 if(response.status===404&&publicQuery)throw new Error("CNPJ não encontrado na fonte selecionada.");if(response.status===429&&publicQuery)throw new Error("Limite de consultas atingido. Aguarde e tente novamente.");if(!response.ok){var message=data&&((data.error&&String(data.error))||data.message||data.detail);throw new Error((message||"Falha na consulta")+" (HTTP "+response.status+").")}
