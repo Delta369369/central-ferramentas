@@ -3,13 +3,13 @@
  * Copyright (c) 2026 Central de Ferramentas Delta VICTOR
  * Dependência: MuPDF.js (AGPL-3.0-or-later), https://mupdf.com
  *
- * Reconhecimento estrutural de UUID ou sequência numérica variável:
+ * Reconhecimento estrutural de UUID ou código alfanumérico variável de 10 caracteres:
  * a camada reconhecida contém APENAS comandos de texto diagonal repetido, em um fluxo /Contents independente da página.
  * O operador inicial Q é preservado para manter o balanceamento gráfico.
  * Nunca edita ou envia o arquivo original.
  */
 
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
 const DEPENDENCIES = [
   "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js",
   "https://unpkg.com/mupdf@1.28.6/dist/mupdf.js",
@@ -48,25 +48,26 @@ const encoder = new TextEncoder();
 const prefixRE = /^\s*Q\s+\/gs\d+\s+gs\s+\/F\d+\s+12\s+Tf\s*/i;
 const commandRE = /BT\s+0\.5\s+0\.86603\s+-0\.86603\s+0\.5\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+Tm\s+\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)\s+Tj\s+ET\s*/gi;
 
-const numericPrefixRE = /^\s*Q\s+q\s+\/Gs\d+\s+gs\s*/;
-const numericCommandRE = /q\s+0\.52532\s+0\.8509\s+-0\.8509\s+0\.52532\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+cm\s+q\s+BT\s+\/F\d+\s+15\s+Tf\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+Td\s+\((\d{10})\)\s*Tj\s+ET\s+Q\s+Q\s*/g;
+const codePrefixRE = /^\s*Q\s+q\s+\/Gs\d+\s+gs\s*/;
+const codeCommandRE = /q\s+0\.52532\s+0\.8509\s+-0\.8509\s+0\.52532\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+cm\s+q\s+BT\s+\/F\d+\s+15\s+Tf\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+Td\s+\(([0-9A-Za-z]{10})\)\s*Tj\s+ET\s+Q\s+Q\s*/g;
 
 function analyzeStream(bytes) {
   if (bytes.length < 400 || bytes.length > 300000) return null;
   const content = textDecoder.decode(bytes);
   for (const [type, prefix, pattern, suffix] of [
     ["UUID", prefixRE, commandRE, ""],
-    ["NUMERICO", numericPrefixRE, numericCommandRE, "Q"],
+    ["ALFANUMERICO", codePrefixRE, codeCommandRE, "Q"],
   ]) {
     const initial = prefix.exec(content);
     if (!initial) continue;
     const commands = content.slice(initial[0].length);
     const matches = [...commands.matchAll(pattern)];
     if (matches.length < 8 || matches.length > 2000) continue;
-    const identifier = matches[0][1].toLowerCase();
-    if (matches.some(m => m[1].toLowerCase() !== identifier)) continue;
+    const normalize = type === "UUID" ? (value) => value.toLowerCase() : (value) => value;
+    const identifier = normalize(matches[0][1]);
+    if (matches.some(m => normalize(m[1]) !== identifier)) continue;
     if (commands.replace(pattern, "").trim() !== suffix) continue;
-    return { type, identifier, count: matches.length };
+    return { type: /^\d{10}$/.test(identifier) ? "NUMERICO" : type, identifier, count: matches.length };
   }
   return null;
 }

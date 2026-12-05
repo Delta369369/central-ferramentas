@@ -28,7 +28,7 @@ function makeFixture(identifier, pageCount, withWatermark = true) {
         pdf.addStream("Q\n"),
       ];
       if (withWatermark) {
-        const mark = /^\d{10}$/.test(identifier) ? "Q\nq\n/Gs1 gs\n" + Array.from({length:70}, (_, j) => "q\n0.52532 0.8509 -0.8509 0.52532 "+(j*7-100)+" 1200 cm\nq\nBT\n/F1 15 Tf\n-982.26 -987.59 Td\n("+identifier+")Tj\nET\nQ\nQ\n").join("")+"Q\n" : "Q\n/gs" + (p + 1) + " gs\n/F1 12 Tf\n" +
+        const mark = !identifier.includes("-") ? "Q\nq\n/Gs1 gs\n" + Array.from({length:70}, (_, j) => "q\n0.52532 0.8509 -0.8509 0.52532 "+(j*7-100)+" 1200 cm\nq\nBT\n/F1 15 Tf\n-982.26 -987.59 Td\n("+identifier+")Tj\nET\nQ\nQ\n").join("")+"Q\n" : "Q\n/gs" + (p + 1) + " gs\n/F1 12 Tf\n" +
           Array.from({ length: 84 }, (_, j) =>
             "BT\n0.5 0.86603 -0.86603 0.5 " +
             (j * 7.3 - 115).toFixed(5) + " " +
@@ -82,3 +82,20 @@ for (const identifier of ["0123456789","9876543210"]) {
   assert.equal(result.patternType,"NUMERICO");
   console.log("OK: padrão numérico variável, 6 páginas, 420 marcas");
 }
+
+for (const identifier of ["4c19732d56", "Z9k4W0q8R2", "AbCdEfGhIj"]) {
+  const result = await cleanWithEngine(mupdf, asFile(makeFixture(identifier, 4), "alfanumerico.pdf"));
+  assert.equal(result.pages, 4);
+  assert.equal(result.occurrences, 280);
+  assert.equal(result.identifier, identifier);
+  assert.equal(result.patternType, "ALFANUMERICO");
+  console.log("OK: padrão alfanumérico variável, 4 páginas, 280 marcas");
+}
+
+for (const identifier of ["A12345678", "A1234567890", "A1234_6789"]) {
+  await assert.rejects(
+    cleanWithEngine(mupdf, asFile(makeFixture(identifier, 1), "formato-incompativel.pdf")),
+    /padrão diagonal independente não reconhecido/i,
+  );
+}
+console.log("OK: comprimento incompatível e pontuação rejeitados");
